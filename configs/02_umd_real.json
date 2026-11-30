@@ -1,0 +1,225 @@
+{
+  "dataset_name": "UMD Real (Acadêmica)",
+  "csv_path": "mental_health2425v8in.csv",
+  "csv_options": {
+    "separator": ",",
+    "encoding": "utf-8-sig",
+    "decimal": "."
+  },
+  "primary_nominal_variable": "Estado",
+  "metadata": {
+    "fonte": "mental_health2425v8in.csv (referência acadêmica real — UMD)",
+    "origem de referência": "Real (questionário clínico validado PHQ-9 / GAD-7)",
+    "público": "Estudantes universitários",
+    "unidade de observação": "1 respondente por linha (579 linhas)"
+  },
+  "variables": {
+    "Ano de nascimento": {
+      "column": "year_1",
+      "type": "discreta",
+      "unit": "ano",
+      "domain": [
+        1900,
+        2025
+      ],
+      "step": 1
+    },
+    "Estado": {
+      "column": "state_1",
+      "type": "nominal"
+    },
+    "Sexo": {
+      "column": "sex",
+      "type": "nominal",
+      "categories": [
+        "Female",
+        "Male"
+      ]
+    },
+    "Tempo integral": {
+      "column": "fulltime",
+      "type": "nominal",
+      "categories": [
+        "Yes",
+        "No"
+      ]
+    },
+    "Estudante internacional": {
+      "column": "international",
+      "type": "nominal",
+      "categories": [
+        "Yes",
+        "No"
+      ]
+    },
+    "Saúde geral": {
+      "column": "general_health",
+      "type": "ordinal",
+      "order": [
+        "Poor",
+        "Fair",
+        "Good",
+        "Very Good",
+        "Excellent"
+      ]
+    },
+    "Escore PHQ-9": {
+      "column": "phq9_COMP",
+      "type": "discreta",
+      "unit": "pontos",
+      "limits": [
+        0,
+        27
+      ],
+      "step": 1
+    },
+    "Gravidade PHQ-9": {
+      "column": "phq9_severity",
+      "type": "ordinal",
+      "order": [
+        "Minimal depression",
+        "Mild depression",
+        "Moderate depression",
+        "Moderately severe depression",
+        "Severe depression"
+      ]
+    },
+    "Escore GAD-7": {
+      "column": "gad7_COMP",
+      "type": "discreta",
+      "unit": "pontos",
+      "limits": [
+        0,
+        21
+      ],
+      "step": 1
+    },
+    "Gravidade GAD-7": {
+      "column": "gad7_severity",
+      "type": "ordinal",
+      "order": [
+        "minimal anxiety",
+        "mild anxiety",
+        "moderate anxiety",
+        "severe anxiety"
+      ]
+    },
+    "Total de condições (12m)": {
+      "column": "acha_12months_any_comp",
+      "type": "discreta",
+      "unit": "condições",
+      "limits": [
+        0,
+        29
+      ],
+      "step": 1
+    }
+  },
+  "profile_fields": [
+    "Ano de nascimento",
+    "Sexo",
+    "Saúde geral",
+    "Escore PHQ-9",
+    "Escore GAD-7"
+  ],
+  "pairs": [
+    {
+      "left": "Escore PHQ-9",
+      "right": "Saúde geral",
+      "expected_sign": "negative"
+    },
+    {
+      "left": "Escore GAD-7",
+      "right": "Saúde geral",
+      "expected_sign": "negative"
+    },
+    {
+      "left": "Escore PHQ-9",
+      "right": "Escore GAD-7"
+    },
+    {
+      "left": "Escore PHQ-9",
+      "right": "Total de condições (12m)"
+    }
+  ],
+  "consistency_rules": [
+    {
+      "name": "PHQ-9: soma dos 9 itens == phq9_COMP",
+      "rule_type": "sum_equals",
+      "params": {
+        "item_columns": [
+          "phq9_1NUM",
+          "phq9_2NUM",
+          "phq9_3NUM",
+          "phq9_4NUM",
+          "phq9_5NUM",
+          "phq9_6 NUM",
+          "phq9_7NUM",
+          "phq9_8NUM",
+          "phq9_9NUM"
+        ],
+        "total_column": "Escore PHQ-9"
+      }
+    },
+    {
+      "name": "PHQ-9: phq9_COMP → phq9_severity",
+      "rule_type": "cut_equals",
+      "params": {
+        "source_column": "Escore PHQ-9",
+        "target_column": "Gravidade PHQ-9",
+        "bins": [
+          -1,
+          4,
+          9,
+          14,
+          19,
+          27
+        ],
+        "labels": [
+          "Minimal depression",
+          "Mild depression",
+          "Moderate depression",
+          "Moderately severe depression",
+          "Severe depression"
+        ]
+      }
+    },
+    {
+      "name": "GAD-7: soma dos 7 itens == gad7_COMP",
+      "rule_type": "sum_equals",
+      "params": {
+        "item_columns": [
+          "gad7_1NUM",
+          "gad7_2NUM",
+          "gad7_3NUM",
+          "gad7_4NUM",
+          "gad7_5NUM",
+          "gad7_6NUM",
+          "gad7_7NUM"
+        ],
+        "total_column": "Escore GAD-7"
+      }
+    },
+    {
+      "name": "GAD-7: gad7_COMP → gad7_severity",
+      "rule_type": "cut_equals",
+      "params": {
+        "source_column": "Escore GAD-7",
+        "target_column": "Gravidade GAD-7",
+        "bins": [
+          -1,
+          4,
+          9,
+          14,
+          21
+        ],
+        "labels": [
+          "minimal anxiety",
+          "mild anxiety",
+          "moderate anxiety",
+          "severe anxiety"
+        ]
+      }
+    }
+  ]
+}

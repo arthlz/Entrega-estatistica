@@ -1,0 +1,195 @@
+{
+  "dataset_name": "SMMH Real (Kaggle)",
+  "csv_path": "smmh.csv",
+  "csv_options": {
+    "separator": ",",
+    "encoding": "utf-8-sig",
+    "decimal": "."
+  },
+  "identifier_column": "Timestamp",
+  "primary_nominal_variable": "Ocupação",
+  "metadata": {
+    "fonte": "smmh.csv (survey Kaggle — Souvik Ahmed)",
+    "origem de referência": "Real (coleta via formulário humano)",
+    "público": "Respondentes diversos (predomínio universitário)",
+    "unidade de observação": "1 resposta por Timestamp (481 linhas)"
+  },
+  "variables": {
+    "Idade": {
+      "column": "1. What is your age?",
+      "type": "discreta",
+      "unit": "anos",
+      "domain": [
+        0,
+        120
+      ],
+      "step": 1
+    },
+    "Gênero (texto livre)": {
+      "column": "2. Gender",
+      "type": "nominal"
+    },
+    "Ocupação": {
+      "column": "4. Occupation Status",
+      "type": "nominal"
+    },
+    "Afiliação organizacional": {
+      "column": "5. What type of organizations are you affiliated with?",
+      "type": "nominal"
+    },
+    "Usa redes sociais": {
+      "column": "6. Do you use social media?",
+      "type": "nominal",
+      "categories": [
+        "Yes",
+        "No"
+      ]
+    },
+    "Tempo diário de redes": {
+      "column": "8. What is the average time you spend on social media every day?",
+      "type": "ordinal",
+      "order": [
+        "Less than an Hour",
+        "Between 1 and 2 hours",
+        "Between 2 and 3 hours",
+        "Between 3 and 4 hours",
+        "Between 4 and 5 hours",
+        "More than 5 hours"
+      ]
+    },
+    "Uso sem propósito": {
+      "column": "9. How often do you find yourself using Social media without a specific purpose?",
+      "type": "ordinal",
+      "order": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5"
+      ]
+    },
+    "Distração": {
+      "column": "12. On a scale of 1 to 5, how easily distracted are you?",
+      "type": "ordinal",
+      "order": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5"
+      ]
+    },
+    "Preocupações": {
+      "column": "13. On a scale of 1 to 5, how much are you bothered by worries?",
+      "type": "ordinal",
+      "order": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5"
+      ]
+    },
+    "Comparação social": {
+      "column": "15. On a scale of 1-5, how often do you compare yourself to other successful people through the use of social media?",
+      "type": "ordinal",
+      "order": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5"
+      ]
+    },
+    "Depressão / desânimo": {
+      "column": "18. How often do you feel depressed or down?",
+      "type": "ordinal",
+      "order": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5"
+      ]
+    },
+    "Problemas de sono": {
+      "column": "20. On a scale of 1 to 5, how often do you face issues regarding sleep?",
+      "type": "ordinal",
+      "order": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5"
+      ]
+    }
+  },
+  "profile_fields": [
+    "Idade",
+    "Gênero (texto livre)",
+    "Tempo diário de redes",
+    "Depressão / desânimo",
+    "Problemas de sono"
+  ],
+  "pairs": [
+    {
+      "left": "Tempo diário de redes",
+      "right": "Depressão / desânimo",
+      "expected_sign": "positive"
+    },
+    {
+      "left": "Tempo diário de redes",
+      "right": "Problemas de sono",
+      "expected_sign": "positive"
+    },
+    {
+      "left": "Tempo diário de redes",
+      "right": "Preocupações",
+      "expected_sign": "positive"
+    },
+    {
+      "left": "Depressão / desânimo",
+      "right": "Problemas de sono",
+      "expected_sign": "positive"
+    }
+  ],
+  "consistency_rules": [
+    {
+      "name": "Usa redes == 'No' mas declara plataformas usadas",
+      "rule_type": "condition_violation",
+      "params": {
+        "scope_conditions": [
+          {
+            "field": "Usa redes sociais",
+            "op": "eq",
+            "value": "No"
+          }
+        ],
+        "violation_conditions": [
+          {
+            "field": "7. What social media platforms do you commonly use?",
+            "op": "not_empty"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Idade < 45 marcada como Retired",
+      "rule_type": "condition_violation",
+      "params": {
+        "violation_conditions": [
+          {
+            "field": "Idade",
+            "op": "lt",
+            "value": 45
+          },
+          {
+            "field": "Ocupação",
+            "op": "eq",
+            "value": "Retired"
+          }
+        ]
+      }
+    }
+  ]
+}

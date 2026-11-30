@@ -1,4 +1,4 @@
-"""Interface de linha de comando (CLI) do Auditor Estatístico de Bases (Protocolo v2)."""
+"""Interface de linha de comando: verificador universal real × sintético e Protocolo v2."""
 
 from __future__ import annotations
 
@@ -7,13 +7,22 @@ from pathlib import Path
 import sys
 
 from auditor.engine import StatisticalAuditor, build_auto_config
+from auditor.learner import load_manifest, load_model, save_model, train_verifier
+from auditor.loader import resolve_csv_path
 from auditor.report import export_audit_bundle
+from auditor.universal import load_table
+from auditor.verdict_report import export_verification_bundle, write_training_report
+from auditor.verifier import LABEL_TEXT, evidence_scoreboard, verify_csv
+
+
+DEFAULT_MODEL_PATH = Path("modelo") / "verificador.json"
+DEFAULT_MANIFEST_PATH = Path("configs") / "treino" / "manifesto.json"
 
 
 def _parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="auditor-estatistico",
-        description="Auditor Estatístico e Forense de Bases Tabulares (Protocolo v2).",
+        description="Verificador universal de bases tabulares (real × sintética) e auditoria pelo Protocolo v2.",
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
@@ -42,7 +51,42 @@ def _parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
     )
     auto_parser.add_argument("--output", default="outputs", help="Diretório de saída dos artefatos.")
 
+    # Subcomando 4: aprender o padrão real × sintético com as bases rotuladas
+    train_parser = subparsers.add_parser("treinar", help="Treina o verificador com as bases rotuladas do manifesto.")
+    train_parser.add_argument("--manifest", default=str(DEFAULT_MANIFEST_PATH), help="Manifesto JSON das bases rotuladas.")
+    train_parser.add_argument("--data-dir", default="dados", help="Diretório onde estão os CSVs de treino.")
+    train_parser.add_argument("--model", default=str(DEFAULT_MODEL_PATH), help="Arquivo JSON do modelo a ser salvo.")
+    train_parser.add_argument("--output", default="outputs", help="Diretório do dossiê de treino.")
+
+    # Subcomando 5: classificar qualquer CSV como verdadeiro (real) ou falso (sintético)
+    verify_parser = subparsers.add_parser("verificar", help="Classifica um CSV como real ou sintético com laudo completo.")
+    verify_parser.add_argument("--csv", required=True, help="Caminho do CSV a verificar.")
+    verify_parser.add_argument("--name", default=None, help="Nome amigável da base no laudo.")
+    verify_parser.add_argument("--model", default=str(DEFAULT_MODEL_PATH), help="Modelo treinado (JSON).")
+    verify_parser.add_argument("--manifest", default=str(DEFAULT_MANIFEST_PATH), help="Manifesto usado se o modelo não existir.")
+    verify_parser.add_argument("--data-dir", default="dados", help="Diretório dos CSVs de treino (se precisar treinar).")
+    verify_parser.add_argument("--configs-dir", default="configs", help="Pasta de JSONs do Protocolo v2 (opcional).")
+    verify_parser.add_argument("--output", default="outputs", help="Diretório de saída do laudo.")
+
     return parser.parse_args(argv)
+
+
+def _train(manifest_path: str, data_dir: str, model_path: str, output_dir: str) -> dict:
+    manifest = load_manifest(manifest_path)
+    search_dirs = (Path(data_dir),)
+    profiles = {
+        dataset.name: load_table(resolve_csv_path(dataset.csv, base_dirs=search_dirs), name=dataset.name)
+        for dataset in manifest.datasets
+    }
+    payload = train_verifier(manifest, search_dirs=search_dirs, profiles=profiles)
+    payload["evidence_scoreboard"] = {name: evidence_scoreboard(profile) for name, profile in profiles.items()}
+    save_model(payload, model_path)
+    report_path = write_training_report(payload, Path(output_dir) / "treino_dossie.md")
+    hits = sum(bool(row.get("acerto")) for row in payload["validation"])
+    print(f"Modelo treinado com {len(manifest.datasets)} bases e salvo em {model_path}.")
+    print(f"Validação leave-one-dataset-out: {hits}/{len(payload['validation'])} bases inéditas classificadas corretamente.")
+    print(f"  - dossiê de treino: {report_path}")
+    return payload
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -121,6 +165,36 @@ def main(argv: list[str] | None = None) -> int:
         print(
             f"Auditoria automática concluída: {result.config.dataset_name} "
             f"(N={result.row_count:,}, veredito={result.forensic_summary['Veredito (triagem)']})."
+        )
+        for artifact_name, artifact_path in artifacts.items():
+            print(f"  - {artifact_name}: {artifact_path}")
+        return 0
+
+    if args.command == "treinar":
+        try:
+            _train(args.manifest, args.data_dir, args.model, args.output)
+        except (FileNotFoundError, ValueError, KeyError, OSError) as exc:
+            print(f"Erro no treino: {exc}", file=sys.stderr)
+            return 1
+        return 0
+
+    if args.command == "verificar":
+        try:
+            if Path(args.model).is_file():
+                payload = load_model(args.model)
+            else:
+                print(f"Modelo '{args.model}' não encontrado; treinando a partir de '{args.manifest}'.")
+                payload = _train(args.manifest, args.data_dir, args.model, args.output)
+            result = verify_csv(args.csv, payload, name=args.name, configs_dir=args.configs_dir)
+            artifacts = export_verification_bundle(result, payload, args.output, f"verificacao_{Path(args.csv).stem}")
+        except (FileNotFoundError, ValueError, KeyError, OSError) as exc:
+            print(f"Erro ao verificar '{args.csv}': {exc}", file=sys.stderr)
+            return 1
+        agree, total = result.agreeing_lines
+        print(
+            f"Veredito: {LABEL_TEXT[result.final_label]} | P(sintética) = "
+            f"{result.classification['synthetic_probability']:.3f} | confiança {result.classification['confidence']} | "
+            f"{agree}/{total} linhas de evidência concordam."
         )
         for artifact_name, artifact_path in artifacts.items():
             print(f"  - {artifact_name}: {artifact_path}")

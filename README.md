@@ -1,136 +1,218 @@
-# Auditor Estatístico de Bases Tabulares (Protocolo v2)
+# Verificador Universal de Bases Tabulares: Real × Sintética
 
-Motor Python modular e orientado a configuração JSON para auditoria estatística e forense de bases de dados tabulares, projetado para avaliar qualidade, distribuições, truncamentos (*clipping*), colinearidades determinísticas, plausibilidade demográfica e consistência interna — sempre acompanhando cada evidência com uma **explicação alternativa**.
+Este projeto aprende, a partir de **duas bases reais e duas bases sintéticas**, que
+padrões estatísticos separam dados coletados de pessoas de dados produzidos por um
+gerador. Depois usa esse aprendizado para classificar uma base nova como
+**VERDADEIRA (coleta real)** ou **FALSA (sintética)** e gera um laudo com a análise
+completa.
 
-O objetivo é responder, por triagem estatística, se uma base parece ter sido **gerada sinteticamente** ou se é **compatível com coleta real**. O resultado é um conjunto de evidências auditáveis, não uma prova: nenhum achado isolado confirma geração sintética e a ausência de achados não garante que a base seja real.
+O verificador não depende dos nomes das colunas nem de configuração por base: ele
+lê qualquer CSV (detecta o separador e o encoding), deduz o tipo de cada coluna e
+calcula atributos forenses genéricos. Funciona, portanto, com qualquer base de
+respostas ou registros desse tipo (questionários, pesquisas, cadastros).
 
-## Arquitetura do Projeto
+## Resultado da entrega
+
+A base anexada, `social_media_screentime_mental_health_2026.csv` (7.000 linhas,
+25 colunas), foi classificada como **FALSA (sintética)**:
+
+| Linha de evidência | Resultado | Voto |
+| --- | --- | --- |
+| 1. Modelo aprendido (regressão logística) | P(sintética) = 0,968 (faixa de 95% das janelas: 0,958–0,977) | Sintética |
+| 2. Centroide mais próximo (não paramétrico) | 100% das 120 janelas mais perto das bases sintéticas | Sintética |
+| 3. Testes forenses na base inteira | 9 evidências → sintética, 0 → real, 1 neutra | Sintética |
+| 4. Protocolo v2 (6 blocos) | 4 alertas fortes, 1 de atenção | Sintética |
+
+As quatro linhas de evidência concordam. Principais achados, todos detalhados no laudo:
+
+- **Ausência injetada:** só `gender` (exatamente 1,00%) e `avg_sleep_hours`
+  (exatamente 1,50%) têm vazios. As duas taxas são múltiplos exatos de 0,5%
+  (chance ≈ 8·10⁻⁴ ao acaso), e a ausência não se associa a nenhuma das outras 23
+  colunas (MCAR puro).
+- **Identificador de gerador:** `participant_id` vai de `P300000` a `P306999`, de 1 em 1, sem nenhuma lacuna.
+- **Sorteio coluna a coluna:** só 2,2% dos 45 pares de colunas categóricas são
+  associados com N = 7.000, e os p-valores seguem uma distribuição uniforme, como
+  acontece quando nada se relaciona. Idade × região, ocupação × região e gênero ×
+  propósito não mostram relação nenhuma. Por isso aparecem 221 pessoas com menos
+  de 16 anos e emprego em tempo integral, e 212 aposentados com menos de 45 anos.
+- **Distribuições de `np.random.normal`:** 9 de 14 colunas numéricas têm assimetria
+  e curtose ≈ 0 (`avg_sleep_hours`: −0,05 / −0,07).
+- **Truncamento (`clip`):** há picos isolados nos limites: `age = 13` (6,27% contra
+  1,27% no vizinho) e `low_mood_score = 0` (26,3% contra 7,9%).
+- **Categorias equilibradas demais:** a entropia normalizada média é 0,87 (acima de
+  todas as bases de treino) e nenhuma das 10 colunas categóricas tem um nível com
+  menos de 1% das respostas.
+- **Neutra:** `wellbeing_band` é uma função exata de `anxiety_score` e
+  `low_mood_score`. Escalas clínicas reais também fazem isso, então esse achado não
+  pesa para nenhum lado.
+
+Artefatos: [`outputs/verificacao_social_media_screentime_mental_health_2026_laudo.md`](outputs/verificacao_social_media_screentime_mental_health_2026_laudo.md)
+(laudo completo), `..._painel.png` (painel visual) e `..._atributos.csv`
+(decomposição atributo a atributo).
+
+## Como funciona
 
 ```text
-Entrega-estatistica/
-├── cli.py                       # Interface de linha de comando (audit, batch, auto)
-├── requirements.txt
-├── .gitignore
-├── auditor/
-│   ├── schema.py                # Dataclasses tipadas e validador de configurações JSON
-│   ├── loader.py                # Ingestão string-first (keep_default_na=False) e coerção segura
-│   ├── checks.py                # Blocos 1 a 5 (Qualidade, Distribuições/Gaps/Entropia, Posição, Limites, Spearman)
-│   ├── rules.py                 # Motor declarativo de regras do Bloco 6 (consistência interna e plausibilidade)
-│   ├── forensics.py             # Síntese forense com explicações alternativas obrigatórias
-│   ├── engine.py                # Orquestrador StatisticalAuditor + inferência automática build_auto_config
-│   └── report.py                # Exportação de Quadro v2 CSV, Matriz Forense CSV, Relatório MD e Painel PNG
-├── configs/                     # Especificações declarativas JSON das 5 bases do estudo
-│   ├── 01_smmh.json
-│   ├── 02_umd_real.json
-│   ├── 03_sintetica_ref.json
-│   ├── 04_screentime_2026.json
-│   └── 05_impact_on_life.json
-├── dados/                       # CSVs originais (ver dados/README.md)
-├── tests/
-│   └── test_auditor.py          # Suíte automatizada de testes unitários e de integração
-└── outputs/                     # Artefatos gerados pela CLI
+           ┌───────────────────────── treino ─────────────────────────┐
+ 4 CSVs    │ janelas contíguas de 300 linhas → 17 atributos universais │
+ rotulados │ → regressão logística com sinais restritos + centroides   │──► modelo/verificador.json
+           │ → validação leave-one-dataset-out                         │
+           └───────────────────────────────────────────────────────────┘
+           ┌──────────────────────── verificação ──────────────────────┐
+ CSV novo  │ 120 janelas → P(sintética) por janela → média e faixa     │
+           │ + testes forenses na base inteira (colunas concretas)     │──► laudo .md + painel .png
+           │ + Protocolo v2 (config declarada ou inferida)             │
+           └───────────────────────────────────────────────────────────┘
 ```
 
-## Blocos do Protocolo v2
+1. **Janelas de tamanho fixo.** Cada base é fatiada em janelas contíguas de 300
+   linhas, e cada janela vira um vetor de atributos. Assim, bases de 481 e de
+   7.000 linhas são comparadas com o mesmo poder estatístico, sem o viés de tamanho
+   amostral que afetava a versão anterior, e a ordem original das linhas é
+   preservada.
+2. **Atributos universais** (`auditor/universal.py`): cada um tem uma direção
+   teórica, ou seja, se valores altos sugerem síntese ou coleta real.
 
-1. **Bloco 1 — Qualidade, Ausências e Repetição:** inventário literal de `""` vs `N/A` em todas as colunas, taxa de inválidos, duplicatas integrais, taxa de repetição de perfil substantivo (excluindo IDs) e teste qui-quadrado de viés de ausência frente à variável-desfecho.
-2. **Bloco 2 — Distribuições, Uniformidade e Lacunas (*Gaps*):** frequências exatas/histogramas, entropia de Shannon normalizada (0–1) e detector de classes internas com 0% cercadas por ≥ 2% de massa em cada lado.
-3. **Bloco 3 — Posição, Dispersão e Outliers:** quartis (ordinais preservados), média, desvio padrão amostral, IQR e taxa de outliers ($1,5 \times \text{IQR}$).
-4. **Bloco 4 — Limites e Contraste (*Clipping*):** distinção explícita entre extremos declarados vs observados e contraste $\Delta$ em pontos percentuais frente à média dos 5 vizinhos na resolução (`step`) da variável.
-5. **Bloco 5 — Associações (Spearman):** correlação de postos com empates, detecção de colinearidade quase determinística ($|\rho| \ge 0,95$) e verificação de inversão de sinal clínico esperado.
-6. **Bloco 6 — Consistência Interna Declarativa:** motor JSON para regras `sum_equals`, `cut_equals`, `linear_formula`, `group_ratio`, `linear_composite_cut`, `physical_sum_max` e `condition_violation`.
-7. **Síntese Forense & Comparativo Inter-Bases:** consolidação em Quadro v2, Matriz Forense Executiva (com veredito de triagem), Achados com Explicações Alternativas, Relatório Markdown e Painel Visual em 4 quadrantes.
+   | Atributo | Direção | O que captura |
+   | --- | --- | --- |
+   | Ausência pontual | ↑ sintética | Poucas colunas com 0–5% de vazios (injeção de NaN) |
+   | Ausência estruturada | ↑ real | Colunas com > 20% de vazios (perguntas condicionais) |
+   | Colunas decimais | ↑ sintética | Floats contínuos em vez de respostas inteiras |
+   | Forma gaussiana | ↑ sintética | Assimetria e curtose ≈ 0 |
+   | Empilhamento nos extremos | ↑ sintética | Pico isolado no mínimo/máximo (`clip`) |
+   | Uniformidade categórica | ↑ sintética | Entropia alta (sorteio equilibrado) |
+   | Categorias raras | ↑ real | Cauda longa de respostas |
+   | Variantes de grafia | ↑ real | `"Non-binary"` / `"Non binary "` / `"NB"` |
+   | Respostas múltiplas | ↑ real | Listas do tipo `"Facebook, Instagram"` |
+   | Pares independentes | ↑ sintética | Correlações ≈ 0 entre colunas numéricas |
+   | Colinearidade máxima | ↑ sintética | Relação quase determinística entre colunas |
+   | Dependência da ordem | ↑ real | Autocorrelação na ordem do arquivo (ondas de coleta) |
+   | Uniformidade discreta | ↑ sintética | Frequências iguais em escalas discretas (`randint`) |
+   | Identificador sequencial | ↑ sintética | ID incrementando de 1 em 1 |
+   | Associação categórica | ↑ real | Pares de categóricas associados (qui-quadrado) |
+   | Arredondamento humano · Correlação mediana | descritivo | Mostrados no laudo, sem peso no modelo |
 
-## Dados
+3. **Aprendizado** (`auditor/learner.py`). A regressão logística aprende os pesos
+   dos dados, mas cada peso só pode apontar na direção teórica. Com apenas 4 bases,
+   isso evita que o modelo aprenda coincidências (por exemplo, "dependência da ordem
+   indica síntese" só porque uma das bases sintéticas tem essa característica).
+   Atributos de presença (marcadores) são centrados em zero, então a falta de um
+   artefato não conta como evidência para o outro lado. As bases pesam igualmente,
+   e as classes também. O modelo é salvo em JSON legível, sem pickle.
+4. **Testes na base inteira** (`auditor/evidence.py`): taxas de ausência "redondas",
+   teste MCAR (Mann-Whitney/qui-quadrado com Bonferroni), identificador sequencial,
+   clipping, formato das distribuições, equilíbrio categórico, estrutura de
+   correlações, colunas derivadas deterministicamente e independência
+   categórica × categórica e numérica × categórica (com KS dos p-valores contra
+   U(0,1)). Cada teste indica para que lado pesa e traz uma explicação alternativa.
+5. **Protocolo v2** (`auditor/checks.py`, `rules.py`, `forensics.py`): a auditoria em
+   6 blocos da versão anterior continua disponível. Se houver um JSON em `configs/`
+   para o mesmo arquivo, o verificador o usa (com as regras de consistência daquela
+   base). Caso contrário, infere a configuração automaticamente.
 
-Os cinco CSVs do estudo estão em `dados/` e são lidos como vieram, sem limpeza
-prévia. A descrição de cada arquivo está em [`dados/README.md`](dados/README.md).
-O motor localiza o CSV, nesta ordem: caminho absoluto/relativo informado, pasta
-`--data-dir`, pasta `dados/` do repositório e diretório atual.
+## O que o modelo aprendeu
 
-## Como Executar
+Pesos aprendidos com as 4 bases (atributos padronizados), extraídos de `outputs/treino_dossie.md`:
+
+| Atributo | Peso | | Atributo | Peso |
+| --- | ---: | --- | --- | ---: |
+| Colinearidade máxima | +0,68 | | Associação categórica | −0,48 |
+| Uniformidade categórica | +0,36 | | Variantes de grafia | −0,40 |
+| Colunas decimais | +0,27 | | Respostas múltiplas | −0,40 |
+| Empilhamento nos extremos | +0,16 | | Ausência estruturada | −0,36 |
+| Identificador sequencial | +0,13 | | Categorias raras | −0,05 |
+| Forma gaussiana | +0,11 | | | |
+| Ausência pontual | +0,09 | | | |
+
+**Validação leave-one-dataset-out:** o modelo é reajustado sem uma base inteira e
+precisa classificar essa base inédita. Resultado: **3 de 4 bases**.
+
+| Base retirada | Rótulo | P(sintética) | Previsto |
+| --- | --- | ---: | --- |
+| SMMH Real (Kaggle) | real | 0,494 | real ✔ |
+| UMD Real (Acadêmica) | real | 0,283 | real ✔ |
+| Sintética Ref. (Kaggle) | sintética | 0,133 | real ✘ |
+| Impact on Life | sintética | 1,000 | sintética ✔ |
+
+O erro é informativo. A Sintética Ref. foi gerada por fórmulas determinísticas (ρ ≈ 0,999
+entre tela, sono e atividade física), enquanto a Impact on Life usa ruído gaussiano
+com NaN injetado. Treinando só com uma delas, o modelo não reconhece a outra família
+de gerador. Por isso o veredito final cruza quatro linhas de evidência em vez de
+depender só do modelo, e é por isso também que adicionar mais bases rotuladas ao
+manifesto melhora o verificador diretamente.
+
+## Como executar
 
 Requisitos: Python 3.10+ e as bibliotecas de `requirements.txt`.
 
 ```bash
-# 0. Ambiente virtual (opcional, recomendado)
-python -m venv venv
-# Windows: venv\Scripts\activate
-# Linux/macOS: source venv/bin/activate
+python -m venv .venv
+# Linux/macOS: source .venv/bin/activate   |   Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 
-# 1. Rodar a auditoria consolidada nas 5 bases
-python cli.py batch --configs-dir configs --data-dir dados --output outputs
+# 1. Treinar o verificador com as 4 bases rotuladas (gera modelo/verificador.json e outputs/treino_dossie.md)
+python cli.py treinar
 
-# 2. Auditar uma única base configurada
-python cli.py audit --config configs/04_screentime_2026.json --data-dir dados --output outputs
+# 2. Verificar a base da entrega (ou qualquer outro CSV)
+python cli.py verificar --csv dados/social_media_screentime_mental_health_2026.csv --name "Screentime 2026"
+python cli.py verificar --csv caminho/para/qualquer_base.csv
 
-# 3. Auditar qualquer CSV inédito sem precisar criar JSON manualmente
-python cli.py auto --csv caminho/para/novo_arquivo.csv --name "Base Inédita" --output outputs
+# 3. (Opcional) Auditoria comparativa das 5 bases pelo Protocolo v2
+python cli.py batch
 
-# 4. Executar a suíte de testes automatizados
+# 4. Testes automatizados
 python -m unittest discover -s tests -v
 ```
 
-O comando `batch` também funciona sem `--data-dir` quando executado na raiz do
-repositório, pois `dados/` é um dos diretórios procurados. Se um CSV estiver
-ausente, o lote continua as demais bases, informa a falha e termina com código
-de saída diferente de zero.
+O modelo treinado já vem versionado em `modelo/verificador.json`. Se ele não existir,
+`verificar` treina automaticamente antes de classificar. Para ensinar o verificador
+com outras bases, adicione entradas em `configs/treino/manifesto.json`
+(`"label": "real"` ou `"sintetica"`) e rode `treinar` de novo.
 
-## Saídas Geradas
-
-Para cada execução são produzidos, em `outputs/`:
+Saída do `verificar`, em `outputs/`:
 
 | Arquivo | Conteúdo |
 | --- | --- |
-| `*_quadro_v2.csv` | Todas as métricas dos Blocos 1–6, uma linha por métrica |
-| `*_matriz_forense.csv` | Uma linha por base, com resumo executivo e veredito de triagem |
-| `*_achados_forenses.csv` | Evidências com severidade e explicação alternativa |
-| `*_relatorio.md` | Relatório técnico legível, com tabelas e interpretação |
-| `*_painel_forense.png` | Painel visual em 4 quadrantes |
+| `verificacao_<base>_laudo.md` | Veredito, linhas de evidência, decomposição do modelo, testes forenses, Protocolo v2 e limites |
+| `verificacao_<base>_painel.png` | Contribuição de cada atributo, distribuição de P(sintética) nas janelas e perfil comparado |
+| `verificacao_<base>_atributos.csv` | Valor de cada atributo na base, médias de referência, peso e contribuição |
 
-### Como ler o veredito
+## Estrutura do repositório
 
-O campo **Veredito (triagem)** resume a contagem de alertas fortes:
-
-- **≥ 3 alertas fortes:** indício forte de geração sintética ou de estrutura
-  artificial; revisar cada achado e sua explicação alternativa.
-- **1–2 alertas fortes:** indício moderado; a base exige inspeção manual.
-- **0 alertas fortes:** sem indícios fortes sob os critérios auditados
-  (compatível com dados reais, mas não prova de autenticidade).
-
-As regras do Bloco 6 são declarativas e específicas de cada base. Quando elas
-codificam uma fórmula conhecida do gerador, o achado é forte por construção;
-os Blocos 1–5 permanecem genéricos e são a evidência mais transferível para
-bases novas.
-
-### Resultado de referência (execução atual)
-
-| Base | N | Alertas fortes | Veredito |
-| --- | ---: | ---: | --- |
-| SMMH Real (Kaggle) | 481 | 0 | Sem indícios fortes — compatível com dados reais |
-| UMD Real (Acadêmica) | 579 | 0 | Sem indícios fortes — compatível com dados reais |
-| Sintética Ref. (Kaggle) | 5.000 | 6 | Indício forte de base sintética |
-| Screentime 2026 | 7.000 | 4 | Indício forte de base sintética |
-| Impact on Life | 4.500 | 3 | Indício forte de base sintética |
-
-Esse resultado é reproduzido por `python cli.py batch --output outputs` e está
-em `outputs/consolidado_5_bases_matriz_forense.csv`.
+```text
+Entrega-estatistica/
+├── cli.py                        # treinar · verificar · audit · batch · auto
+├── requirements.txt
+├── auditor/
+│   ├── universal.py              # Leitura universal de CSV, tipos de coluna e 17 atributos por janela
+│   ├── learner.py                # Janelas, regressão logística com sinais restritos, centroides, LODO, modelo JSON
+│   ├── evidence.py               # Testes forenses na base inteira, com explicação alternativa
+│   ├── verifier.py               # Combina modelo + evidências + Protocolo v2 no veredito
+│   ├── verdict_report.py         # Dossiê de treino, laudo Markdown e painel PNG
+│   ├── engine.py, checks.py, rules.py, forensics.py, loader.py, schema.py, report.py  # Protocolo v2
+├── configs/
+│   ├── treino/manifesto.json     # As 4 bases rotuladas usadas no aprendizado
+│   └── 01_…05_*.json             # Configurações declarativas do Protocolo v2
+├── modelo/verificador.json       # Modelo treinado (pesos, padronização, perfis de referência, validação)
+├── dados/                        # CSVs originais (ver dados/README.md)
+├── tests/                        # test_auditor.py (Protocolo v2) · test_verificador.py (verificador)
+└── outputs/                      # Laudos, dossiê de treino e artefatos do Protocolo v2
+```
 
 ## Limitações
 
-- O auditor é uma **triagem heurística**, não um classificador probabilístico.
-  Não há estimativa calibrada de probabilidade de a base ser sintética; isso
-  exigiria um conjunto maior de bases rotuladas e validação externa.
-- A sensibilidade depende do tamanho da amostra. As bases reais deste estudo
-  têm 481 e 579 registros, enquanto as sintéticas têm 4.500–7.000; parte da
-  diferença de alertas reflete poder estatístico, não apenas origem.
-- As regras do Bloco 6 foram escritas com conhecimento das fórmulas de algumas
-  bases. Para uma base inédita, use o modo `auto` e trate os achados dos Blocos
-  1–5 como a evidência principal.
-- Limiares como `|ρ| ≥ 0,95`, contraste `≥ 3 p.p.` e entropia `≥ 0,99` são
-  escolhas de projeto. Eles separam bem as cinco bases atuais, mas precisam ser
-  revalidados em outros contextos.
-- Ausência de alertas não prova autenticidade: um gerador sintético bem
-  calibrado pode imitar todos os padrões auditados.
-
+- **Poucas bases rotuladas.** Duas bases por classe não cobrem todas as famílias de
+  gerador nem todos os tipos de coleta real. A validação leave-one-dataset-out (3/4)
+  mostra esse limite. Por isso o veredito só deve ser considerado forte quando as
+  linhas de evidência independentes concordam, como no caso da base entregue.
+- **Extrapolação.** Na base entregue, três atributos ficaram além da faixa vista no
+  treino: forma gaussiana, uniformidade categórica e categorias raras. Eles
+  ultrapassam até as bases sintéticas, na direção sintética. O laudo sinaliza
+  esses casos.
+- **Probabilidade não calibrada.** P(sintética) ordena bem as bases, mas não é uma
+  frequência calibrada. Calibrá-la exigiria muito mais bases rotuladas.
+- **Geradores sofisticados.** Cópulas, GANs ou LLMs podem imitar associações e
+  ruído humano. A ausência de sinais sintéticos não prova autenticidade.
+- **Regras do Protocolo v2.** As regras de consistência dos JSONs em `configs/`
+  foram escritas conhecendo as bases. O modelo e os testes de base inteira não
+  dependem delas.

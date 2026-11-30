@@ -11,7 +11,7 @@
   "primary_nominal_variable": "Plataforma principal",
   "metadata": {
     "fonte": "social_media_screentime_mental_health_2026.csv",
-    "origem de referência": "Em auditoria",
+    "origem de referência": "Alvo do verificador (sem rótulo)",
     "unidade de observação": "1 registro por participant_id (7.000 linhas)"
   },
   "variables": {

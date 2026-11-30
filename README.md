@@ -11,42 +11,59 @@ lê qualquer CSV (detecta o separador e o encoding), deduz o tipo de cada coluna
 calcula atributos forenses genéricos. Funciona, portanto, com qualquer base de
 respostas ou registros desse tipo (questionários, pesquisas, cadastros).
 
+## Bases do estudo
+
+| Arquivo | N | Papel |
+| --- | ---: | --- |
+| `smmh.csv` | 481 | Treino — **verdadeira** (coleta real) |
+| `mental_health2425v8in.csv` | 579 | Treino — **verdadeira** (coleta real) |
+| `mental_health_social_media_dataset.csv` | 5.000 | Treino — **falsa** (sintética) |
+| `social_media_screentime_mental_health_2026.csv` | 7.000 | Treino — **falsa** (sintética) |
+| `Social_media_impact_on_life.csv` | 4.500 | **Alvo** — a classificar; não participa do treino |
+
+Os rótulos ficam em [`configs/treino/manifesto.json`](configs/treino/manifesto.json).
+A base alvo é mantida fora do treino para que a classificação seja honesta: o
+verificador nunca viu `Social_media_impact_on_life.csv` durante o aprendizado.
+
 ## Resultado da entrega
 
-A base anexada, `social_media_screentime_mental_health_2026.csv` (7.000 linhas,
-25 colunas), foi classificada como **FALSA (sintética)**:
+A base a analisar, `Social_media_impact_on_life.csv` (4.500 linhas, 16 colunas), foi
+classificada como **FALSA (sintética)**:
 
 | Linha de evidência | Resultado | Voto |
 | --- | --- | --- |
-| 1. Modelo aprendido (regressão logística) | P(sintética) = 0,968 (faixa de 95% das janelas: 0,958–0,977) | Sintética |
+| 1. Modelo aprendido (regressão logística) | P(sintética) = 0,999 (faixa de 95% das janelas: 0,998–0,999) | Sintética |
 | 2. Centroide mais próximo (não paramétrico) | 100% das 120 janelas mais perto das bases sintéticas | Sintética |
-| 3. Testes forenses na base inteira | 9 evidências → sintética, 0 → real, 1 neutra | Sintética |
-| 4. Protocolo v2 (6 blocos) | 4 alertas fortes, 1 de atenção | Sintética |
+| 3. Testes forenses na base inteira | 6 evidências → sintética, 0 → real, 2 neutras | Sintética |
+| 4. Protocolo v2 (6 blocos) | 3 alertas fortes, 2 de atenção | Sintética |
 
 As quatro linhas de evidência concordam. Principais achados, todos detalhados no laudo:
 
-- **Ausência injetada:** só `gender` (exatamente 1,00%) e `avg_sleep_hours`
-  (exatamente 1,50%) têm vazios. As duas taxas são múltiplos exatos de 0,5%
-  (chance ≈ 8·10⁻⁴ ao acaso), e a ausência não se associa a nenhuma das outras 23
-  colunas (MCAR puro).
-- **Identificador de gerador:** `participant_id` vai de `P300000` a `P306999`, de 1 em 1, sem nenhuma lacuna.
-- **Sorteio coluna a coluna:** só 2,2% dos 45 pares de colunas categóricas são
-  associados com N = 7.000, e os p-valores seguem uma distribuição uniforme, como
-  acontece quando nada se relaciona. Idade × região, ocupação × região e gênero ×
-  propósito não mostram relação nenhuma. Por isso aparecem 221 pessoas com menos
-  de 16 anos e emprego em tempo integral, e 212 aposentados com menos de 45 anos.
-- **Distribuições de `np.random.normal`:** 9 de 14 colunas numéricas têm assimetria
-  e curtose ≈ 0 (`avg_sleep_hours`: −0,05 / −0,07).
-- **Truncamento (`clip`):** há picos isolados nos limites: `age = 13` (6,27% contra
-  1,27% no vizinho) e `low_mood_score = 0` (26,3% contra 7,9%).
-- **Categorias equilibradas demais:** a entropia normalizada média é 0,87 (acima de
-  todas as bases de treino) e nenhuma das 10 colunas categóricas tem um nível com
-  menos de 1% das respostas.
-- **Neutra:** `wellbeing_band` é uma função exata de `anxiety_score` e
-  `low_mood_score`. Escalas clínicas reais também fazem isso, então esse achado não
-  pesa para nenhum lado.
+- **Vazios injetados e sem padrão:** só `Perceived_Stress_Score` (1,02%) e
+  `Academic_Performance_GPA` (1,89%) têm vazios, e a ausência não se associa a
+  nenhuma das outras 14 colunas (MCAR puro).
+- **Identificador de gerador:** `Student_ID` vai de `STU_2024000` a `STU_2028499`, de
+  1 em 1, sem lacuna.
+- **Colunas sorteadas de forma independente:** apenas 4,8% dos 21 pares de colunas
+  categóricas são associados, e 23,2% dos 56 pares numérica × categórica (p-valores
+  com distribuição uniforme: KS p = 0,002 e 0,004). Idade, nível acadêmico, gênero e
+  plataforma não se relacionam entre si.
+- **Metade das colunas numéricas é fracionária:** as 4 colunas de horas/notas são
+  floats contínuos, enquanto as 4 escalas de resposta são inteiras. Respostas humanas
+  em formulário não vêm nessa mistura.
+- **Truncamento (`clip`):** há picos isolados nos limites: `Daily_Usage_Hours = 14`
+  (1,22% contra 0,04% no vizinho), `Mental_Health_Index = 98` (7,24%) e
+  `Academic_Performance_GPA = 4,0` (8,00%).
+- **Correlações fortes e simultâneas:** 5 pares com |ρ| ≥ 0,65 (máximo 0,796 entre
+  `Daily_Usage_Hours` e `Mental_Health_Index`), padrão de gerador em cadeia com
+  ruído baixo.
+- **Vazamento de alvo:** o Protocolo v2 reconstrói `Overall_Impact` em 99,31% dos
+  casos pela fórmula `0,35·MHI/100 + 0,35·(40−PSS)/40 + 0,30·GPA/4`. O rótulo é uma
+  conta das próprias variáveis preditoras.
+- **Neutras:** só 2 de 7 colunas numéricas têm formato gaussiano e nenhuma das 7
+  categóricas tem nível raro. A força da conclusão vem dos testes acima, não desses.
 
-Artefatos: [`outputs/verificacao_social_media_screentime_mental_health_2026_laudo.md`](outputs/verificacao_social_media_screentime_mental_health_2026_laudo.md)
+Artefatos: [`outputs/verificacao_Social_media_impact_on_life_laudo.md`](outputs/verificacao_Social_media_impact_on_life_laudo.md)
 (laudo completo), `..._painel.png` (painel visual) e `..._atributos.csv`
 (decomposição atributo a atributo).
 
@@ -116,12 +133,12 @@ Pesos aprendidos com as 4 bases (atributos padronizados), extraídos de `outputs
 
 | Atributo | Peso | | Atributo | Peso |
 | --- | ---: | --- | --- | ---: |
-| Colinearidade máxima | +0,68 | | Associação categórica | −0,48 |
-| Uniformidade categórica | +0,36 | | Variantes de grafia | −0,40 |
-| Colunas decimais | +0,27 | | Respostas múltiplas | −0,40 |
-| Empilhamento nos extremos | +0,16 | | Ausência estruturada | −0,36 |
-| Identificador sequencial | +0,13 | | Categorias raras | −0,05 |
-| Forma gaussiana | +0,11 | | | |
+| Colinearidade máxima | +0,59 | | Associação categórica | −0,45 |
+| Colunas decimais | +0,55 | | Variantes de grafia | −0,36 |
+| Uniformidade categórica | +0,28 | | Respostas múltiplas | −0,36 |
+| Identificador sequencial | +0,15 | | Ausência estruturada | −0,36 |
+| Empilhamento nos extremos | +0,15 | | Categorias raras | −0,07 |
+| Forma gaussiana | +0,15 | | | |
 | Ausência pontual | +0,09 | | | |
 
 **Validação leave-one-dataset-out:** o modelo é reajustado sem uma base inteira e
@@ -129,17 +146,17 @@ precisa classificar essa base inédita. Resultado: **3 de 4 bases**.
 
 | Base retirada | Rótulo | P(sintética) | Previsto |
 | --- | --- | ---: | --- |
-| SMMH Real (Kaggle) | real | 0,494 | real ✔ |
-| UMD Real (Acadêmica) | real | 0,283 | real ✔ |
-| Sintética Ref. (Kaggle) | sintética | 0,133 | real ✘ |
-| Impact on Life | sintética | 1,000 | sintética ✔ |
+| SMMH Real (Kaggle) | real | 0,429 | real ✔ |
+| UMD Real (Acadêmica) | real | 0,366 | real ✔ |
+| Sintética Ref. (Kaggle) | sintética | 0,138 | real ✘ |
+| Screentime 2026 | sintética | 0,985 | sintética ✔ |
 
 O erro é informativo. A Sintética Ref. foi gerada por fórmulas determinísticas (ρ ≈ 0,999
-entre tela, sono e atividade física), enquanto a Impact on Life usa ruído gaussiano
-com NaN injetado. Treinando só com uma delas, o modelo não reconhece a outra família
-de gerador. Por isso o veredito final cruza quatro linhas de evidência em vez de
-depender só do modelo, e é por isso também que adicionar mais bases rotuladas ao
-manifesto melhora o verificador diretamente.
+entre tela, sono e atividade física), enquanto a Screentime 2026 usa ruído gaussiano,
+IDs sequenciais e colunas independentes. Treinando só com uma delas, o modelo não
+reconhece a outra família de gerador. Por isso o veredito final cruza quatro linhas de
+evidência em vez de depender só do modelo, e é por isso também que adicionar mais bases
+rotuladas ao manifesto melhora o verificador diretamente.
 
 ## Como executar
 
@@ -154,7 +171,7 @@ pip install -r requirements.txt
 python cli.py treinar
 
 # 2. Verificar a base da entrega (ou qualquer outro CSV)
-python cli.py verificar --csv dados/social_media_screentime_mental_health_2026.csv --name "Screentime 2026"
+python cli.py verificar --csv dados/Social_media_impact_on_life.csv --name "Impact on Life (alvo)"
 python cli.py verificar --csv caminho/para/qualquer_base.csv
 
 # 3. (Opcional) Auditoria comparativa das 5 bases pelo Protocolo v2
@@ -204,11 +221,11 @@ Entrega-estatistica/
 - **Poucas bases rotuladas.** Duas bases por classe não cobrem todas as famílias de
   gerador nem todos os tipos de coleta real. A validação leave-one-dataset-out (3/4)
   mostra esse limite. Por isso o veredito só deve ser considerado forte quando as
-  linhas de evidência independentes concordam, como no caso da base entregue.
-- **Extrapolação.** Na base entregue, três atributos ficaram além da faixa vista no
-  treino: forma gaussiana, uniformidade categórica e categorias raras. Eles
-  ultrapassam até as bases sintéticas, na direção sintética. O laudo sinaliza
-  esses casos.
+  linhas de evidência independentes concordam, como no caso da base alvo.
+- **Extrapolação.** Na base alvo, três atributos ficaram além da faixa vista no
+  treino: colunas decimais (0,50), ausência pontual (0,131) e empilhamento nos
+  extremos (2,28). Eles ultrapassam até as bases sintéticas, na direção sintética. O
+  laudo sinaliza esses casos.
 - **Probabilidade não calibrada.** P(sintética) ordena bem as bases, mas não é uma
   frequência calibrada. Calibrá-la exigiria muito mais bases rotuladas.
 - **Geradores sofisticados.** Cópulas, GANs ou LLMs podem imitar associações e

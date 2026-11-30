@@ -11,7 +11,7 @@
   "primary_nominal_variable": "Plataforma principal",
   "metadata": {
     "fonte": "Social_media_impact_on_life.csv",
-    "origem de referência": "Sintética (rótulo de treino do verificador)",
+    "origem de referência": "Alvo do verificador (sem rótulo)",
     "unidade de observação": "1 registro por Student_ID (4.500 linhas)"
   },
   "variables": {

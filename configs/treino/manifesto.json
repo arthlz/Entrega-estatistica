@@ -8,6 +8,6 @@
     {"name": "SMMH Real (Kaggle)", "csv": "smmh.csv", "label": "real"},
     {"name": "UMD Real (Acadêmica)", "csv": "mental_health2425v8in.csv", "label": "real"},
     {"name": "Sintética Ref. (Kaggle)", "csv": "mental_health_social_media_dataset.csv", "label": "sintetica"},
-    {"name": "Impact on Life", "csv": "Social_media_impact_on_life.csv", "label": "sintetica"}
+    {"name": "Screentime 2026", "csv": "social_media_screentime_mental_health_2026.csv", "label": "sintetica"}
   ]
 }

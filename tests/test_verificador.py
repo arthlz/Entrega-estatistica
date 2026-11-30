@@ -27,7 +27,7 @@ from auditor.verifier import verify_csv
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = REPO_ROOT / "dados"
 MODEL_PATH = REPO_ROOT / "modelo" / "verificador.json"
-TARGET_CSV = DATA_DIR / "social_media_screentime_mental_health_2026.csv"
+TARGET_CSV = DATA_DIR / "Social_media_impact_on_life.csv"
 
 
 def _synthetic_frame(rows: int = 600, seed: int = 0) -> pd.DataFrame:
@@ -138,10 +138,19 @@ class TestLearner(unittest.TestCase):
             with self.assertRaises(ValueError):
                 load_manifest(manifest)
 
-    def test_shipped_manifest_has_two_real_and_two_synthetic(self) -> None:
+    def test_shipped_manifest_labels_match_the_study_ground_truth(self) -> None:
         manifest = load_manifest(REPO_ROOT / "configs" / "treino" / "manifesto.json")
-        labels = sorted(dataset.label for dataset in manifest.datasets)
-        self.assertEqual(labels, [LABEL_REAL, LABEL_REAL, LABEL_SYNTHETIC, LABEL_SYNTHETIC])
+        labels = {dataset.csv: dataset.label for dataset in manifest.datasets}
+        self.assertEqual(
+            labels,
+            {
+                "smmh.csv": LABEL_REAL,
+                "mental_health2425v8in.csv": LABEL_REAL,
+                "mental_health_social_media_dataset.csv": LABEL_SYNTHETIC,
+                "social_media_screentime_mental_health_2026.csv": LABEL_SYNTHETIC,
+            },
+        )
+        self.assertNotIn("Social_media_impact_on_life.csv", labels, "a base alvo não pode participar do treino")
 
 
 @unittest.skipUnless(MODEL_PATH.is_file() and TARGET_CSV.is_file(), "modelo treinado ou CSV alvo ausente")

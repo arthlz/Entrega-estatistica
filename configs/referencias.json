@@ -1,0 +1,34 @@
+{
+  "descricao": "Manifesto manual das quatro bases de origem comprovada utilizadas para fundamentar e comparar o Protocolo Estatístico Automatizado (PEAC).",
+  "nota_metodologica": "Construído manualmente como documentação das referências do projeto. Os 6 critérios estatísticos rodam de forma totalmente automatizada sobre os CSVs.",
+  "referencias": [
+    {
+      "nome": "SMMH Real (Kaggle)",
+      "csv": "smmh.csv",
+      "origem": "real",
+      "fonte": "Pesquisa online sobre redes sociais e saúde mental (Kaggle / Souvik Ahmed, abr-mai/2022)",
+      "notebook": "notebooks/Auditoria_smmh_real.ipynb"
+    },
+    {
+      "nome": "UMD Real (Acadêmica)",
+      "csv": "mental_health2425v8in.csv",
+      "origem": "real",
+      "fonte": "Levantamento acadêmico com escalas clínicas validadas PHQ-9 e GAD-7 (Universidade de Maryland / BSOS)",
+      "notebook": "notebooks/Auditoria_mental-health-BSOS_real.ipynb"
+    },
+    {
+      "nome": "Sintética Ref. (Kaggle)",
+      "csv": "mental_health_social_media_dataset.csv",
+      "origem": "sintetica",
+      "fonte": "Base tabular sintética de referência com regras funcionais explícitas entre tempo de tela, sono e atividade física",
+      "notebook": "notebooks/Auditoria_mental-health-indicators_sintetico.ipynb"
+    },
+    {
+      "nome": "Screentime 2026",
+      "csv": "social_media_screentime_mental_health_2026.csv",
+      "origem": "sintetica",
+      "fonte": "Base sintética com variáveis sorteadas independentemente, truncamento nos extremos e ID sequencial",
+      "notebook": "notebooks/Auditoria_mental-health-2026-sintetico.ipynb"
+    }
+  ]
+}

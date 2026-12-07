@@ -1,0 +1,5 @@
+﻿Base,Origem,N,Cols,Cols c/ Ausência,MCAR Puras,Lacunas 0%,Nominais Unif.,Máx Δ Limite (p.p.),Clippings Fortes,Máx |Spearman|,% Cat×Cat Assoc.,Mediana V Cramér,ID Seq.,Critérios (Sint/Real),Parecer a Priori
+SMMH Real (Kaggle),Real (comprovada),481,21,1,0,0,0,0.21,0,0.665,53.3,0.216,Não,0 / 3,Compatível com coleta real (sem indícios fortes de síntese)
+UMD Real (Acadêmica),Real (comprovada),579,118,8,1,0,0,2.0,0,0.474,58.1,0.197,Não,0 / 3,Compatível com coleta real (sem indícios fortes de síntese)
+Sintética Ref. (Kaggle),Sintética (comprovada),5000,15,0,0,3,1,0.22,0,0.999,33.3,0.028,Não,2 / 0,Indícios moderados de geração sintética
+Screentime 2026,Sintética (comprovada),7000,25,2,2,0,0,17.76,2,0.648,2.2,0.024,participant_id,4 / 0,Forte convergência de indícios sintéticos

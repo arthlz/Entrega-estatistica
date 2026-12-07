@@ -1,0 +1,48 @@
+{
+  "descricao": "Verificações exploratórias (post-hoc) documentadas manualmente para Social_media_impact_on_life.csv.",
+  "aviso_metodologico": "Estas regras foram formuladas após a inspeção exploratória da base alvo e NÃO integram o parecer a priori dos 6 critérios estatísticos.",
+  "alvo_csv": "Social_media_impact_on_life.csv",
+  "regras": [
+    {
+      "nome": "Overall_Impact ≈ 0,35·(MHI/100) + 0,35·((40−PSS)/40) + 0,30·(GPA/4) com cortes [0,50; 0,667]",
+      "tipo": "linear_composite_cut",
+      "severidade_se_confirmada": "forte",
+      "explicacao_alternativa": "Indica que o rótulo categórico Overall_Impact foi reconstruído diretamente a partir de três variáveis numéricas internas da tabela (vazamento de alvo em eventual modelagem ou regra algorítmica de geração).",
+      "params": {
+        "components": [
+          {"column": "Mental_Health_Index", "scale_max": 100.0, "weight": 0.35, "invert": false},
+          {"column": "Perceived_Stress_Score", "scale_max": 40.0, "weight": 0.35, "invert": true},
+          {"column": "Academic_Performance_GPA", "scale_max": 4.0, "weight": 0.30, "invert": false}
+        ],
+        "bins": [-1.0, 0.5, 0.6666667, 2.0],
+        "labels": ["Negative", "Neutral", "Beneficial"],
+        "target_column": "Overall_Impact"
+      }
+    },
+    {
+      "nome": "Plausibilidade demográfica: High School com Age > 19",
+      "tipo": "condition_violation",
+      "severidade_se_confirmada": "atencao",
+      "explicacao_alternativa": "Pode refletir alunos com atraso escolar/educação de adultos ou sorteio independente de nível acadêmico e idade sem restrição cruzada.",
+      "params": {
+        "violation_conditions": [
+          {"field": "Academic_Level", "op": "eq", "value": "High School"},
+          {"field": "Age", "op": "gt", "value": 19}
+        ]
+      }
+    },
+    {
+      "nome": "Plausibilidade física: Daily_Usage_Hours + Sleep_Duration_Hours ≤ 24h",
+      "tipo": "physical_sum_max",
+      "severidade_se_confirmada": "info",
+      "explicacao_alternativa": "Verifica compatibilidade aritmética básica entre uso diário e duração de sono dentro de um dia de 24 horas.",
+      "params": {
+        "terms": [
+          {"column": "Daily_Usage_Hours", "scale": 1.0},
+          {"column": "Sleep_Duration_Hours", "scale": 1.0}
+        ],
+        "max_total": 24.0
+      }
+    }
+  ]
+}
